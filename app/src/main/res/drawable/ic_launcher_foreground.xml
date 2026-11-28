@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An LED panel: a 4 x 3 grid of dots, some lit. Kept inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#1B1D22" android:pathData="M30,36h48a4,4 0,0 1,4 4v28a4,4 0,0 1,-4 4h-48a4,4 0,0 1,-4 -4v-28a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FF2A1F" android:pathData="M31.8,44a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M31.8,54a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M31.8,64a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0" />
+    <path android:fillColor="#F2F2F2" android:pathData="M43.8,44a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M43.8,54a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M55.8,44a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M67.8,44a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0" />
+    <path android:fillColor="#34373E" android:pathData="M43.8,64a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M55.8,54a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0" />
+    <path android:fillColor="#FFB000" android:pathData="M55.8,64a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M67.8,54a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0 M67.8,64a4.2,4.2 0,1 0,8.4,0a4.2,4.2 0,1 0,-8.4,0" />
+</vector>

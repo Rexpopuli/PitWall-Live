@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Edition: "personal" (live F1 feed + F1 TV sign-in inside the Android app) or "commercial" (licensed data provider only). -->
+<meta name="pw-edition" content="personal">
+<title>Pit Wall LED</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a desk display. The LED panel sits in a matte bezel on a stand; the control dock drives it. */
+:root{
+  --room:#08090b; --dock:#121418; --dock-2:#1a1d22; --line:#262a31; --fg:#e9ebee; --muted:#878e99;
+  --red:#ff2a1f; --amber:#ffb000; --green:#2bd46b;
+  --display:'Chakra Petch','Arial Narrow',Arial,sans-serif;
+  --body:'Inter','Segoe UI',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(ellipse 120% 70% at 50% 0%,#191b21 0%,var(--room) 60%);color:var(--fg);font:14px/1.5 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:max(14px,env(safe-area-inset-top,0px)) 32px}
+button,select,input{font:inherit;color:var(--fg)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px/1 var(--display);letter-spacing:.12em;text-transform:uppercase}
+.brand i{display:grid;grid-template-columns:repeat(3,5px);gap:2px}
+.brand i b{width:5px;height:5px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red)}
+.brand i b:nth-child(2n){background:#3a1210;box-shadow:none}
+.ghost{background:var(--dock-2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font:600 13px/1 var(--display);letter-spacing:.1em;text-transform:uppercase}
+.ghost:hover{border-color:#3b414b}
+.ghost.red{background:var(--red);border-color:var(--red);color:#fff}
+
+/* Device */
+.device{position:relative;background:linear-gradient(180deg,#22252b 0%,#131519 55%,#0d0e11 100%);border-radius:20px;padding:clamp(10px,2.2vw,22px);
+  box-shadow:0 40px 70px -20px rgba(0,0,0,.85),0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.10),inset 0 -2px 0 rgba(0,0,0,.6)}
+.device::after{content:"";position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);width:34%;height:26px;
+  background:linear-gradient(180deg,#0d0e11,#1b1d22);clip-path:polygon(12% 0,88% 0,100% 100%,0 100%);border-radius:0 0 6px 6px;z-index:-1}
+.screen{position:relative;aspect-ratio:2/1;width:100%;background:#040404;border-radius:6px;overflow:hidden;box-shadow:inset 0 0 0 2px #000,inset 0 0 30px rgba(0,0,0,.9)}
+#led{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
+.gloss{position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 38%)}
+.maker{position:absolute;right:26px;bottom:4px;font:600 9px/1 var(--display);letter-spacing:.3em;color:#4a4e56;text-transform:uppercase}
+
+/* Dock */
+.dock{margin-top:22px;background:var(--dock);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.panel{display:flex;flex-direction:column;gap:14px}
+.seg{display:inline-flex;background:var(--dock-2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{background:none;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:600 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--red);color:#fff}
+.seg button:disabled{opacity:.35;cursor:default}
+.seg.small button{padding:6px 10px;font-size:12px}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.rowx{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 150px}
+.field label,.lbl{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+select{width:100%;background:var(--dock-2);border:1px solid var(--line);border-radius:8px;padding:8px 30px 8px 10px;appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.transport{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--red);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none;box-shadow:0 0 18px rgba(255,42,31,.35)}
+.play svg{width:18px;height:18px;fill:#fff}
+.scrub{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.scrub .meta{display:flex;justify-content:space-between;font:600 12px/1 var(--display);letter-spacing:.08em;color:var(--muted);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--red)}
+.opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.check{display:inline-flex;gap:7px;align-items:center;color:var(--muted);font-size:13px;cursor:pointer}
+.check input{accent-color:var(--red)}
+.note{color:var(--muted);font-size:12.5px;margin:0}
+.dots{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dots button{background:var(--dock-2);border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;font:600 12px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dots button[aria-current="true"]{color:#fff;border-color:var(--red)}
+.status{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;min-height:18px}
+.status b{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;flex:none}
+.status.on b{background:var(--amber)}
+.status.err{color:#ff9a90}.status.err b{background:var(--red)}
+.retry{background:var(--red);border:0;border-radius:4px;padding:2px 9px;color:#fff;cursor:pointer;font-weight:600}
+.acct{background:var(--dock-2);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
+.acct .who{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 200px}
+.acct .who b{font:600 13px/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase}
+.acct .who span{font-size:12.5px;color:var(--muted)}
+.pill{display:inline-block;font:600 10px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;border-radius:999px;padding:4px 8px;margin-left:6px;vertical-align:1px}
+.pill.ok{background:rgba(43,212,107,.15);color:var(--green)}
+.pill.no{background:rgba(255,176,0,.14);color:var(--amber)}
+footer{color:#5d636d;font-size:11.5px;text-align:center}
+
+/* Display mode: just the panel, filling the screen */
+body.display{padding:0;background:#000;overflow:hidden}
+body.display .top,body.display .dock,body.display footer,body.display .maker{display:none}
+body.display .wrap{max-width:none;height:100vh;height:100dvh;justify-content:center;align-items:center}
+body.display .device{background:#000;box-shadow:none;border-radius:0;padding:0;width:min(100vw,200vh);width:min(100vw,200dvh)}
+body.display .device::after{display:none}
+body.display .screen{border-radius:0}
+.exit{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:5;opacity:0;transition:opacity .3s;pointer-events:none}
+body.display .exit.show{opacity:1;pointer-events:auto}
+@media (max-width:560px){.dock{padding:12px}.seg button{padding:8px 11px}}
+
+/* Tablets and laptops held sideways: panel on the left, controls in a column on the right, no scrolling */
+@media (min-width:900px) and (orientation:landscape){
+  .wrap{max-width:1600px;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,28vw,380px);grid-template-rows:auto auto 1fr;column-gap:clamp(18px,2.4vw,32px);row-gap:12px;align-items:start}
+  .top{grid-column:1/-1}
+  .device{grid-column:1;grid-row:2;justify-self:center;width:100%;max-width:calc((100vh - 140px) * 2);max-width:calc((100dvh - 140px) * 2)}
+  footer{grid-column:1;grid-row:3;margin-top:30px;font-size:11px}
+  .dock{grid-column:2;grid-row:2 / span 2;margin-top:0;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow:auto}
+  body{padding-block:max(12px,env(safe-area-inset-top,0px)) 8px}
+  .dock .field{flex-basis:100%}
+  #modeSeg{display:flex;width:100%;flex-wrap:nowrap}
+  #modeSeg button{flex:1 1 0;padding-inline:6px;letter-spacing:.04em;white-space:nowrap}
+  .transport{gap:10px}
+  .transport .scrub{flex:1 1 0;min-width:0}
+  .transport .seg{order:3}
+  .transport #btnNext{order:4}
+}
+/* Bigger touch targets on touch screens */
+@media (pointer:coarse){
+  .seg button,.dots button,.ghost{min-height:42px}
+  .seg.small button{min-height:38px;padding:6px 13px}
+  select{min-height:44px}
+  .play{width:52px;height:52px}
+  input[type=range]{height:30px}
+  .check{min-height:36px}
+  .check input{width:20px;height:20px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><i><b></b><b></b><b></b><b></b><b></b><b></b></i>Pit Wall LED</div>
+    <button class="ghost" id="btnDisplay">Display mode</button>
+  </header>
+
+  <div class="device" id="device">
+    <div class="screen"><canvas id="led" aria-label="LED race display"></canvas><div class="gloss"></div></div>
+    <div class="maker">Pit Wall</div>
+  </div>
+
+  <section class="dock">
+    <div class="rowx" style="justify-content:space-between">
+      <div class="seg" id="modeSeg">
+        <button data-mode="live" aria-pressed="false" hidden><span class="live-dot"></span>Live</button>
+        <button data-mode="idle" aria-pressed="true">Between races</button>
+        <button data-mode="replay" aria-pressed="false">Replay</button>
+      </div>
+      <div class="status" id="status"><b></b><span id="statusText">Ready</span></div>
+    </div>
+
+    <!-- Live -->
+    <div id="livePanel" class="panel" hidden>
+      <div class="acct" id="acct" hidden>
+        <div class="who"><b id="acctTitle">F1 TV</b><span id="acctText"></span></div>
+        <button class="ghost red" id="btnSignIn">Sign in with F1 TV</button>
+        <button class="ghost" id="btnSignOut" hidden>Sign out</button>
+      </div>
+      <div class="field" style="flex:none">
+        <span class="lbl">Show</span>
+        <div class="seg small" id="viewSeg">
+          <button data-v="auto" aria-pressed="true">Auto</button>
+          <button data-v="timing" aria-pressed="false">Timing</button>
+          <button data-v="track" aria-pressed="false">Track map</button>
+          <button data-v="standings" aria-pressed="false">Standings</button>
+        </div>
+      </div>
+      <p class="note" id="liveNote"></p>
+    </div>
+
+    <!-- Between races -->
+    <div id="idlePanel" class="panel">
+      <div class="dots" id="idleDots"></div>
+      <label class="check"><input type="checkbox" id="autoRotate" checked> Rotate screens every 9 seconds</label>
+    </div>
+
+    <!-- Replay -->
+    <div id="replayPanel" class="panel" hidden>
+      <div class="rowx">
+        <div class="field"><label for="selYear">Season</label><select id="selYear"></select></div>
+        <div class="field" style="flex-basis:220px"><label for="selMeeting">Event</label><select id="selMeeting"></select></div>
+        <div class="field"><label for="selSession">Session</label><select id="selSession"></select></div>
+      </div>
+      <div class="transport">
+        <button class="play" id="btnPlay" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4l13 8-13 8z"/></svg></button>
+        <div class="scrub">
+          <div class="meta"><span id="scrubLap">Grid</span><span id="scrubClock">0:00</span></div>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Replay position">
+        </div>
+        <div class="seg small" id="speedSeg">
+          <button data-s="1" aria-pressed="false">1×</button><button data-s="5" aria-pressed="false">5×</button>
+          <button data-s="15" aria-pressed="true">15×</button><button data-s="60" aria-pressed="false">60×</button>
+        </div>
+        <button class="ghost" id="btnNext">Next alert</button>
+      </div>
+      <p class="note" id="replayNote"></p>
+    </div>
+
+    <!-- Shared settings for live + replay -->
+    <div id="sharedOpts" class="opts" hidden>
+      <div class="seg small" id="gapSeg"><button data-g="int" aria-pressed="true">Interval</button><button data-g="gap" aria-pressed="false">Gap to leader</button></div>
+      <label class="check"><input type="checkbox" id="optAlerts" checked> Full-screen alerts</label>
+    </div>
+  </section>
+  <footer id="foot"></footer>
+</div>
+<button class="ghost exit" id="btnExit">Exit display</button>
+
+<script>
+'use strict';
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+const EDITION = (document.querySelector('meta[name="pw-edition"]') || {}).content || 'personal';
+const PW_CONFIG = {
+  // Commercial edition: set provider to 'licensed' once a licensed data feed is set up (see PROVIDER.md).
+  provider: 'openf1',
+  licensed: { baseUrl: '', apiKey: '' }
+};
+const BRIDGE = window.PitWallAndroid || null;
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ts = d => (d == null ? NaN : typeof d === 'number' ? d : new Date(d).getTime());
+
+/* =====================================================================
+   STATUS LINE
+   ===================================================================== */
+let lastErr = null, busy = 0, busyText = '', liveStatusText = '';
+function setStatus(){
+  const s = $('status'); s.className = 'status' + (busy ? ' on' : '') + (lastErr ? ' err' : '');
+  $('statusText').innerHTML = lastErr ? esc(lastErr) + ' <button class="retry" id="retry">Retry</button>'
+    : (busy ? esc(busyText || 'Loading…') : (MODE === 'live' && liveStatusText ? esc(liveStatusText) : 'Ready'));
+  const r = $('retry'); if (r) r.onclick = () => { lastErr = null; setStatus(); setMode(MODE, true); };
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+function fail(e){ console.error(e); lastErr = (e && e.message) || 'Something went wrong.'; setStatus(); }
+
+/* =====================================================================
+   DATA PROVIDERS
+   Every provider returns the same normalised shapes (documented in PROVIDER.md):
+     sessions(year)        -> [{key,name,type,start,end,meetingKey,circuitKey,circuit,country,year}]
+     meetings(year)        -> [{key,name,start,country}]
+     meetingSessions(key)  -> same shape as sessions()
+     results(sessionKey)   -> [{n,pos,gap,dnf,dns,dsq}]
+     drivers(sessionKey)   -> [{n,acr,colour,team}]
+     laps(sessionKey)      -> [{n,lap,start,dur}]
+     trackPath(sessionKey,n,start,end) -> [[x,y],...]
+     replayBundle(sessionKey, onProgress) -> {drivers,laps,positions,intervals,stints,control,pits,results}
+   ===================================================================== */
+const OpenF1Provider = (() => {
+  const API = 'https://api.openf1.org/v1/';
+  const mem = new Map(), hist = [];
+  const PERSIST = /^(session_result|drivers)\?session_key=\d+$/;
+  const lsGet = k => { try { const v = localStorage.getItem('pwl2:' + k); return v ? JSON.parse(v) : null; } catch(e){ return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem('pwl2:' + k, JSON.stringify(v)); } catch(e){} };
+  // Free tier: 3 requests a second and 30 a minute. Stay just under both.
+  async function slot(){
+    for (;;){
+      const now = Date.now();
+      while (hist.length && now - hist[0] > 60000) hist.shift();
+      let wait = hist.length ? hist[hist.length - 1] + 360 - now : 0;
+      if (hist.length >= 28) wait = Math.max(wait, hist[0] + 60000 - now + 80);
+      if (wait <= 0){ hist.push(now); return; }
+      await sleep(Math.min(wait, 5000));
+    }
+  }
+  async function get(path, label, persistOk){
+    if (mem.has(path)) return mem.get(path);
+    if (persistOk && PERSIST.test(path)){ const c = lsGet(path); if (c){ mem.set(path, c); return c; } }
+    busy++; busyText = 'Loading ' + label + '…'; setStatus();
+    try {
+      for (let a = 0; a < 6; a++){
+        await slot();
+        let r; try { r = await fetch(API + path); } catch(e){ await sleep(1000 * (a + 1)); continue; }
+        if (r.status === 429 || r.status >= 500){ await sleep(4000 * (a + 1)); continue; }
+        if (r.status === 404){ mem.set(path, []); return []; }
+        if (!r.ok) throw new Error('The data service answered ' + r.status + '.');
+        const j = await r.json(), out = Array.isArray(j) ? j : [];
+        mem.set(path, out);
+        if (persistOk && PERSIST.test(path) && out.length) lsSet(path, out);
+        return out;
+      }
+      throw new Error('The data service is busy. Try again in a minute.');
+    } finally { busy--; setStatus(); }
+  }
+  const ses = s => ({ key:s.session_key, name:s.session_name, type:s.session_type, start:ts(s.date_start), end:ts(s.date_end || s.date_start),
+    meetingKey:s.meeting_key, circuitKey:s.circuit_key, circuit:s.circuit_short_name, country:s.country_name, year:s.year });
+  const drv = d => ({ n:d.driver_number, acr:d.name_acronym || String(d.driver_number), colour:d.team_colour, team:d.team_name || '' });
+  const res = r => ({ n:r.driver_number, pos:r.position, gap:Array.isArray(r.gap_to_leader) ? r.gap_to_leader.filter(v => v != null).pop() : r.gap_to_leader, dnf:!!r.dnf, dns:!!r.dns, dsq:!!r.dsq });
+  const lap = l => ({ n:l.driver_number, lap:l.lap_number, start:ts(l.date_start), dur:l.lap_duration });
+  const ended = key => { const s = [...mem.values()].flat().find(x => x && x.session_key === key && x.date_end); return s && ts(s.date_end) < Date.now() - 3 * 3600e3; };
+  return {
+    name:'OpenF1', isTest:true,
+    async sessions(year){ return (await get('sessions?year=' + year, 'calendar')).map(ses); },
+    async meetings(year){ return (await get('meetings?year=' + year, 'calendar')).map(m => ({ key:m.meeting_key, name:m.meeting_name, start:ts(m.date_start), country:m.country_name })); },
+    async meetingSessions(k){ return (await get('sessions?meeting_key=' + k, 'sessions')).map(ses); },
+    async results(k){ return (await get('session_result?session_key=' + k, 'results', ended(k))).map(res); },
+    async drivers(k){ return (await get('drivers?session_key=' + k, 'drivers', ended(k))).map(drv); },
+    async laps(k){ return (await get('laps?session_key=' + k, 'lap times')).map(lap); },
+    async trackPath(k, n, start, end){
+      const loc = await get(`location?session_key=${k}&driver_number=${n}&date>=${new Date(start).toISOString()}&date<=${new Date(end).toISOString()}`, 'track map');
+      return loc.filter(p => p.x || p.y).map(p => [p.x, p.y]);
+    },
+    async replayBundle(k, isRace, onProgress){
+      const steps = isRace ? ['drivers','session_result','laps','position','intervals','stints','race_control','pit'] : ['drivers','session_result','laps','stints','race_control'];
+      const g = {}; let i = 0;
+      for (const s of steps){ g[s] = await get(`${s}?session_key=${k}`, s.replace('_', ' '), (s === 'drivers' || s === 'session_result') && ended(k)); onProgress(++i / steps.length); }
+      return {
+        drivers:g.drivers.map(drv), results:g.session_result.map(res), laps:g.laps.map(lap),
+        positions:(g.position || []).map(p => ({ n:p.driver_number, t:ts(p.date), p:p.position })),
+        intervals:(g.intervals || []).map(p => ({ n:p.driver_number, t:ts(p.date), gap:p.gap_to_leader, int:p.interval })),
+        stints:g.stints.map(s => ({ n:s.driver_number, from:s.lap_start || 1, to:s.lap_end || 999, compound:s.compound })),
+        control:g.race_control.map(m => ({ t:ts(m.date), flag:m.flag, scope:m.scope, category:m.category, message:m.message })),
+        pits:(g.pit || []).map(p => ({ n:p.driver_number, t:ts(p.date), dur:p.pit_duration || p.lane_duration || 25 }))
+      };
+    }
+  };
+})();
+
+// Placeholder for a licensed commercial feed. Implement these methods against the provider's API (see PROVIDER.md).
+const LicensedProvider = (() => {
+  const notReady = async () => { throw new Error('The licensed data feed is not set up yet. See PROVIDER.md.'); };
+  return { name:'Licensed', isTest:false, sessions:notReady, meetings:notReady, meetingSessions:notReady, results:notReady, drivers:notReady,
+    laps:notReady, trackPath:notReady, replayBundle:notReady,
+    live:null   // optional: { connect(handlers), disconnect(), frame(view), views:['timing'] } — see PROVIDER.md
+  };
+})();
+const DATA = (EDITION === 'commercial' && PW_CONFIG.provider === 'licensed') ? LicensedProvider : OpenF1Provider;
+
+/* =====================================================================
+   LED FRAME BUFFER + 3x5 PIXEL FONT
+   ===================================================================== */
+const W = 160, H = 80;
+const fb = new ImageData(W, H), px = fb.data;
+const C = { white:[255,255,255], dim:[120,120,120], dark:[45,45,45], red:[255,30,20], amber:[255,176,0], yellow:[255,220,0], green:[30,230,90],
+  purple:[190,70,255], blue:[40,120,255], black:[0,0,0], track:[70,70,70] };
+const G = {
+ '0':'####.##.##.####','1':'.#.##..#..#.###','2':'###..#####..###','3':'###..#.##..####','4':'#.##.####..#..#','5':'####..###..####',
+ '6':'####..####.####','7':'###..#..#.#..#.','8':'####.#####.####','9':'####.####..####',
+ 'A':'.#.#.#####.##.#','B':'##.#.###.#.###.','C':'.###..#..#...##','D':'##.#.##.##.###.','E':'####..##.#..###','F':'####..##.#..#..',
+ 'G':'.###..#.##.#.##','H':'#.##.#####.##.#','I':'###.#..#..#.###','J':'..#..#..##.#.#.','K':'#.##.###.#.##.#','L':'#..#..#..#..###',
+ 'M':'#.########.##.#','N':'##.#.##.##.##.#','O':'.#.#.##.##.#.#.','P':'##.#.###.#..#..','Q':'.#.#.##.###..##','R':'##.#.###.#.##.#',
+ 'S':'.###...#...###.','T':'###.#..#..#..#.','U':'#.##.##.##.####','V':'#.##.##.##.#.#.','W':'#.##.########.#','X':'#.##.#.#.#.##.#',
+ 'Y':'#.##.#.#..#..#.','Z':'###..#.#.#..###',' ':'...............','+':'....#.###.#....','-':'......###......','.':'.............#.',
+ ':':'....#.....#....','/':'..#..#.#.#..#..','!':'.#..#..#.....#.','>':'#...#...#.#.#..','<':'..#.#.#...#...#','%':'#.#..#.#.#..#.#',
+ '?':'###..#.#.....#.',"'":'.#..#..........','(':'.#.#..#..#...#.',')':'.#...#..#..#.#.','=':'...###...###...','^':'.#.###.#..#..#.',
+ '~':'.#..#..#.###.#.','#':'#.####.####.#.#','&':'.#.#.#.#.#.#.##',',':'..........#.#..','*':'#.#.#.###.#.#.#'
+};
+const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[–—]/g, '-');
+function clear(){ px.fill(0); }
+function dot(x, y, c){ x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 4; px[i] = c[0]; px[i+1] = c[1]; px[i+2] = c[2]; px[i+3] = 255; }
+function rect(x, y, w, h, c){ for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) dot(x + i, y + j, c); }
+function line(x0, y0, x1, y1, c){
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (let n = 0; n < 400; n++){ dot(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy){ e += dy; x0 += sx; } if (e2 <= dx){ e += dx; y0 += sy; } }
+}
+const tw = (s, sc = 1) => { s = norm(s); return s.length ? (s.length * 4 - 1) * sc : 0; };
+function text(s, x, y, c, sc = 1){
+  s = norm(s);
+  for (const ch of s){
+    if (x > W) break;
+    const g = G[ch] || G['?'];
+    if (x + 3 * sc >= 0) for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++) if (g[r * 3 + k] === '#') rect(x + k * sc, y + r * sc, sc, sc, c);
+    x += 4 * sc;
+  }
+  return x;
+}
+const textR = (s, xr, y, c, sc = 1) => text(s, xr - tw(s, sc) + 1, y, c, sc);
+const textC = (s, cx, y, c, sc = 1) => text(s, Math.round(cx - tw(s, sc) / 2), y, c, sc);
+function fit(s, maxW){ s = norm(s); while (s.length && tw(s) > maxW) s = s.slice(0, -1); return s; }
+function hexRgb(h){
+  h = String(h || '').replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return [150,150,150];
+  let c = [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16));
+  const lum = .3 * c[0] + .59 * c[1] + .11 * c[2];
+  if (lum < 70){ const k = 70 / Math.max(lum, 1); c = c.map(v => Math.min(255, Math.round(v * k + 25))); }   // lift dark team colours so they light up
+  return c;
+}
+const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
+
+/* =====================================================================
+   PANEL RENDERER (frame buffer -> round LEDs with glow)
+   ===================================================================== */
+const view = $('led'), vctx = view.getContext('2d');
+const small = document.createElement('canvas'); small.width = W; small.height = H; const sctx = small.getContext('2d');
+let base = null, mask = null, cellPx = 4;
+function buildPanel(){
+  const r = view.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cellPx = Math.max(2, Math.min(14, Math.ceil(r.width * dpr / W)));
+  view.width = cellPx * W; view.height = cellPx * H;
+  const mk = () => { const c = document.createElement('canvas'); c.width = view.width; c.height = view.height; return c; };
+  base = mk(); mask = mk();
+  const rad = cellPx * 0.40;
+  const b = base.getContext('2d'); b.fillStyle = '#030303'; b.fillRect(0, 0, base.width, base.height);
+  b.fillStyle = '#141414'; b.beginPath();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const cx = (x + .5) * cellPx, cy = (y + .5) * cellPx; b.moveTo(cx + rad, cy); b.arc(cx, cy, rad, 0, Math.PI * 2); }
+  b.fill();
+  const m = mask.getContext('2d'); m.fillStyle = '#030303'; m.fillRect(0, 0, mask.width, mask.height);
+  m.globalCompositeOperation = 'destination-out'; m.beginPath();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const cx = (x + .5) * cellPx, cy = (y + .5) * cellPx; m.moveTo(cx + rad, cy); m.arc(cx, cy, rad, 0, Math.PI * 2); }
+  m.fill();
+}
+function present(){
+  if (!base) buildPanel();
+  sctx.putImageData(fb, 0, 0);
+  vctx.globalCompositeOperation = 'source-over'; vctx.globalAlpha = 1; vctx.filter = 'none';
+  vctx.drawImage(base, 0, 0);
+  vctx.imageSmoothingEnabled = false;
+  vctx.globalCompositeOperation = 'lighter'; vctx.drawImage(small, 0, 0, view.width, view.height);
+  vctx.globalCompositeOperation = 'source-over'; vctx.drawImage(mask, 0, 0);
+  vctx.globalCompositeOperation = 'lighter'; vctx.globalAlpha = .5; vctx.imageSmoothingEnabled = true;
+  vctx.filter = `blur(${cellPx * 1.3}px)`; vctx.drawImage(small, 0, 0, view.width, view.height);
+  vctx.filter = 'none'; vctx.globalAlpha = 1; vctx.globalCompositeOperation = 'source-over';
+}
+let rsT; new ResizeObserver(() => { clearTimeout(rsT); rsT = setTimeout(() => { buildPanel(); present(); }, 120); }).observe(view);
+
+/* =====================================================================
+   SHARED SCREENS: header, footer, timing board, track map, standings, alerts
+   ===================================================================== */
+const TYRE = { SOFT:[[255,40,30],'S'], MEDIUM:[[255,210,0],'M'], HARD:[[235,235,235],'H'], INTERMEDIATE:[[40,210,80],'I'], WET:[[40,120,255],'W'] };
+const tyreOf = c => TYRE[norm(c)] || (c ? [[120,120,120],'?'] : null);
+const shortGP = n => norm(n).replace(/ GRAND PRIX$/, ' GP').replace(/^FORMULA 1 /, '');
+function fmtLap(s){ if (s == null || !isFinite(s)) return '-'; const m = Math.floor(s / 60), r = s - m * 60; return m ? m + ':' + r.toFixed(3).padStart(6, '0') : r.toFixed(3); }
+function fmtGap(g){
+  if (g == null || g === '') return '';
+  if (typeof g === 'string'){
+    const s = norm(g).trim(); const m = s.match(/(\d+)\s*L/); if (m) return '+' + m[1] + 'L';
+    const n = parseFloat(s.replace('+', '')); if (isFinite(n)) return fmtGap(n);
+    return s.slice(0, 6);
+  }
+  return g < 10 ? '+' + g.toFixed(3) : g < 100 ? '+' + g.toFixed(1) : '+' + Math.round(g);
+}
+function mmss(ms){ ms = Math.max(0, ms); const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
+function header(left, right, rightCol = C.red){
+  rect(0, 0, 2, 7, C.red);
+  text(fit(left, 150 - tw(right)), 4, 1, C.white);
+  if (right) textR(right, 158, 1, rightCol);
+  rect(0, 7, W, 1, C.dark);
+}
+function loadingBar(label, frac){
+  clear(); header('PIT WALL', '');
+  textC(label, 80, 30, C.white, 2);
+  const w = 100, x = 30; rect(x, 50, w, 3, C.dark);
+  if (frac == null) rect(x + Math.round(((Date.now() / 900) % 1) * (w - 20)), 50, 20, 3, C.red); else rect(x, 50, Math.round(w * frac), 3, C.red);
+}
+const blinkOn = (period = 1000, duty = .7) => (Date.now() % period) < period * duty;
+
+/* Timing board. frame = {kind:'race'|'timed', title, tag, tagCol, circuit, rows:[{pos,acr,col,gap,gapCol,tyre,delta,state}], status, msg, battles, preStart} */
+function drawBoard(f){
+  clear();
+  header(f.title, f.tag, f.tagCol || C.red);
+  if (f.circuit) textC(fit(f.circuit, 56), 80, 1, C.dim);
+  f.rows.slice(0, 20).forEach((r, i) => {
+    const col = i < 10 ? 0 : 80, y = 9 + (i % 10) * 6;
+    const faded = r.state === 'out' || r.state === 'ko';
+    textR(String(r.pos ?? i + 1), col + 7, y, i < 3 ? C.white : C.dim);
+    rect(col + 9, y, 2, 5, faded ? mix(r.col, [0,0,0], .6) : r.col);
+    text(r.acr, col + 13, y, faded ? C.dark : C.white);
+    if (f.kind === 'race'){
+      let g = r.gap || '', gc = r.gapCol || C.white;
+      if (r.state === 'out'){ g = 'OUT'; gc = C.dark; } else if (r.state === 'pit'){ g = 'PIT'; gc = C.amber; }
+      textR(g, col + 52, y, gc);
+      if (r.tyre && r.state !== 'out') text(r.tyre[1], col + 56, y, r.tyre[0]);
+      if (r.delta != null && !f.preStart && r.state !== 'out')
+        textR(r.delta > 0 ? '+' + r.delta : r.delta < 0 ? String(r.delta) : '=', col + 72, y, r.delta > 0 ? C.green : r.delta < 0 ? C.red : C.dark);
+    } else {
+      if (r.gap) textR(r.gap, col + 59, y, faded ? C.dark : (r.gapCol || C.white));
+      if (r.tyre && !faded) text(r.tyre[1], col + 62, y, r.tyre[0]);
+      if (r.state === 'pit') text('PIT', col + 66, y, C.amber);
+    }
+  });
+  rect(79, 9, 1, 59, C.dark);
+  drawFooter(f);
+}
+function drawFooter(f){
+  rect(0, 70, W, 1, C.dark);
+  const st = f.status;
+  let txt = '', fg = C.white, bg = null;
+  if (st === 'RED'){ txt = 'RED FLAG - SESSION SUSPENDED'; bg = [200,10,0]; }
+  else if (st === 'SC' || st === 'SCIN'){ txt = st === 'SCIN' ? 'SAFETY CAR IN THIS LAP' : 'SAFETY CAR - NO OVERTAKING'; bg = C.yellow; fg = C.black; }
+  else if (st === 'VSC' || st === 'VSCEND'){ txt = st === 'VSCEND' ? 'VSC ENDING' : 'VIRTUAL SAFETY CAR'; bg = C.yellow; fg = C.black; }
+  else if (st === 'CHEQ'){ txt = 'CHEQUERED FLAG'; }
+  else if (f.preStart){ txt = 'FORMATION LAP'; fg = C.dim; }
+  else if (f.msg){ scrollText(f.msg.text, 73, f.msg.col || C.white); return; }
+  else if (f.battles && f.battles.length){
+    const b = f.battles[Math.floor(Date.now() / 3000) % f.battles.length];
+    let x = text(`BATTLE FOR P${b.pos} `, 3, 73, C.amber); x = text(b.a.acr, x, 73, b.a.col); x = text(' > ', x, 73, C.dim); x = text(b.b.acr, x, 73, b.b.col); text(' ' + b.gap.toFixed(1) + 'S', x, 73, C.white);
+    return;
+  }
+  else if (st === 'YELLOW'){ txt = 'YELLOW FLAG'; fg = C.yellow; }
+  else { txt = 'GREEN FLAG'; fg = C.green; }
+  if (bg){ if (st === 'RED' || blinkOn()) rect(0, 71, W, 9, bg); else fg = bg; }
+  textC(txt, 80, 73, fg);
+}
+function scrollText(s, y, col){
+  const w = tw(s);
+  if (w <= 154) return textC(s, 80, y, col);
+  const off = Math.floor(Date.now() / 45) % (w + 60);
+  text(s, 160 - off, y, col);
+}
+
+/* Track map. frame = {kind:'map', title, tag, outline:[[x,y]], cars:[{acr,col,x,y,pos}], status, msg} */
+function drawMap(f){
+  clear(); header(f.title, f.tag, f.tagCol || C.red);
+  const pts = f.outline;
+  if (!pts || pts.length < 30){ textC('BUILDING TRACK MAP', 80, 32, C.dim); textC('NEEDS ABOUT ONE LAP', 80, 42, C.dark); drawFooter(f); return; }
+  let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
+  pts.forEach(([x, y]) => { if (x < mnx) mnx = x; if (x > mxx) mxx = x; if (y < mny) mny = y; if (y > mxy) mxy = y; });
+  const bw = 150, bh = 58, s = Math.min(bw / ((mxx - mnx) || 1), bh / ((mxy - mny) || 1));
+  const ox = 5 + (bw - (mxx - mnx) * s) / 2, oy = 10 + (bh - (mxy - mny) * s) / 2;
+  const P = ([x, y]) => [Math.round(ox + (x - mnx) * s), Math.round(oy + (mxy - y) * s)];
+  pts.forEach(p => { const [x, y] = P(p); dot(x, y, C.track); });
+  const cars = (f.cars || []).slice().sort((a, b) => (b.pos || 99) - (a.pos || 99));   // leader drawn last, on top
+  cars.forEach(c => { const [x, y] = P([c.x, c.y]); rect(x - 1, y - 1, 2, 2, c.col); });
+  const lead = cars[cars.length - 1];
+  if (lead && lead.pos === 1){ const [x, y] = P([lead.x, lead.y]); if (blinkOn(600, .5)) rect(x - 1, y - 1, 2, 2, C.white); text(lead.acr, Math.min(x + 3, 146), Math.max(y - 6, 9), C.white); }
+  drawFooter(f);
+}
+
+/* Standings. frame = {kind:'standings', title, tag, rows:[{pos,acr,col,pts,delta,sub}]} */
+function drawStandings(f){
+  clear(); header(f.title, f.tag || '', f.tagCol || C.dim);
+  f.rows.slice(0, 20).forEach((r, i) => {
+    const col = i < 10 ? 0 : 80, y = 9 + (i % 10) * 6;
+    textR(String(r.pos ?? i + 1), col + 7, y, i < 3 ? C.white : C.dim); rect(col + 9, y, 2, 5, r.col);
+    text(r.acr, col + 13, y, C.white); textR(String(r.pts), col + 52, y, i === 0 ? C.amber : C.white);
+    if (r.delta) textR(r.delta > 0 ? '^' + r.delta : '~' + (-r.delta), col + 72, y, r.delta > 0 ? C.green : C.red);
+    else if (r.sub) textR(r.sub, col + 74, y, C.dark);
+  });
+  rect(79, 9, 1, 59, C.dark);
+  rect(0, 70, W, 1, C.dark); textC(f.foot || '', 80, 73, C.dim);
+}
+function drawFrame(f){ if (!f) return; if (f.kind === 'map') drawMap(f); else if (f.kind === 'standings') drawStandings(f); else drawBoard(f); }
+
+/* Alerts. a = {type:'OVT',a:{acr,col},b:{acr,col},p} | {type:'FL',drv,time} | {type:'CHEQ',winner,label} | {type:'SC'|'VSC'|'RED'|'GREEN'} */
+const A = { queue:[], cur:null, start:0, on:true };
+function pushAlert(a){
+  if (!A.on || !a) return;
+  A.queue.push(a);
+  if (A.queue.length > 3) A.queue = A.queue.filter((e, i) => e.type !== 'OVT' || i >= A.queue.length - 2);
+}
+function drawAlert(a, age){
+  clear();
+  const blink = Math.floor(age / 400) % 2 === 0;
+  if (a.type === 'OVT'){
+    rect(0, 0, W, 3, a.a.col); rect(0, 77, W, 3, a.a.col);
+    textC('OVERTAKE', 80, 8, C.white, 2);
+    const slide = Math.min(1, age / 600);
+    text(a.a.acr, Math.round(14 - (1 - slide) * 40), 28, a.a.col, 4);
+    textC('>', 80, 33, blink ? C.white : C.dim, 2);
+    text(a.b.acr, 98, 28, mix(a.b.col, [0,0,0], .35), 4);
+    textC(`FOR P${a.p}`, 80, 58, C.amber, 2);
+  } else if (a.type === 'SC' || a.type === 'VSC'){
+    if (blink) rect(0, 0, W, H, C.yellow);
+    const fg = blink ? C.black : C.yellow;
+    if (a.type === 'SC'){ textC('SAFETY', 80, 12, fg, 4); textC('CAR', 80, 44, fg, 4); }
+    else { textC('VIRTUAL', 80, 10, fg, 3); textC('SAFETY CAR', 80, 34, fg, 3); textC('DELTA TIME IN FORCE', 80, 62, fg); }
+  } else if (a.type === 'RED'){
+    if (blink) rect(0, 0, W, H, [210,10,0]);
+    const fg = blink ? C.white : [255,30,20];
+    textC('RED', 80, 10, fg, 4); textC('FLAG', 80, 38, fg, 4); textC('SESSION SUSPENDED', 80, 68, fg);
+  } else if (a.type === 'GREEN'){
+    rect(0, 0, W, 4, C.green); rect(0, 76, W, 4, C.green);
+    textC('GREEN', 80, 12, C.green, 4); textC('FLAG', 80, 40, C.green, 3); textC('RACING RESUMES', 80, 64, C.white);
+  } else if (a.type === 'CHEQ'){
+    const off = Math.floor(age / 120) % 8;
+    for (let y = 0; y < H; y += 4) for (let x = -8; x < W; x += 4) if (((x + off + 8) / 4 + y / 4) % 2 < 1) rect(x + off, y, 4, 4, [210,210,210]);
+    rect(20, 16, 120, 48, C.black);
+    textC('CHEQUERED FLAG', 80, 21, C.white);
+    if (a.winner){ textC(a.winner.acr, 80, 32, a.winner.col, 4); textC(a.label || 'WINS', 80, 55, C.white); }
+  } else if (a.type === 'FL'){
+    rect(0, 0, W, 3, C.purple); rect(0, 77, W, 3, C.purple);
+    textC('FASTEST LAP', 80, 8, C.purple, 2);
+    textC(a.drv.acr, 80, 26, a.drv.col, 4);
+    textC(a.time, 80, 52, blink ? C.purple : C.white, 3);
+  }
+}
+
+/* =====================================================================
+   REPLAY SOURCE (any provider's replayBundle -> frames + alerts)
+   ===================================================================== */
+const R = { key:null, ready:false, t:0, playing:false, speed:15, loadFrac:0 };
+let GAPMODE = 'int';
+const byT = (a, b) => a.t - b.t;
+function lastAt(arr, t){ if (!arr || !arr.length || arr[0].t > t) return null; let lo = 0, hi = arr.length - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (arr[m].t <= t) lo = m; else hi = m - 1; } return arr[lo]; }
+
+async function loadReplay(key, force){
+  if (!force && R.key === key && R.ready) return;
+  R.key = key; R.ready = false; R.playing = false; setPlayIcon(); R.loadFrac = 0;
+  const sess = S.sessions.find(s => s.key == key) || {};
+  R.sess = sess; R.isRace = /^(race|sprint)$/i.test(sess.name || '');
+  const b = await DATA.replayBundle(key, R.isRace, f => { R.loadFrac = f; });
+  if (R.key !== key) return;
+  buildReplay(b);
+}
+function buildReplay(b){
+  const drv = new Map();
+  b.drivers.forEach(d => { if (!drv.has(d.n)) drv.set(d.n, { n:d.n, acr:norm(d.acr), col:hexRgb(d.colour), team:d.team }); });
+  const D = n => drv.get(n) || (drv.set(n, { n, acr:String(n), col:[150,150,150], team:'' }), drv.get(n));
+  R.D = D; R.result = new Map(b.results.map(r => [r.n, r]));
+  R.lapsBy = {}; let first = Infinity, last = 0, total = 0;
+  b.laps.forEach(l => {
+    if (!isFinite(l.start)) return; D(l.n);
+    const end = l.dur ? l.start + l.dur * 1000 : null;
+    (R.lapsBy[l.n] ||= []).push({ t:l.start, n:l.lap, dur:l.dur, end });
+    first = Math.min(first, l.start); last = Math.max(last, end || l.start); total = Math.max(total, l.lap);
+  });
+  Object.values(R.lapsBy).forEach(a => a.sort(byT));
+  if (!isFinite(first)){ first = R.sess.start || Date.now(); last = R.sess.end || first + 36e5; }
+  R.total = total; R.start = first; R.t0 = first - (R.isRace ? 45000 : 0); R.t1 = last + 60000;
+  R.posBy = {}; R.intBy = {}; R.grid = {};
+  b.positions.forEach(p => (R.posBy[p.n] ||= []).push({ t:p.t, p:p.p }));
+  Object.entries(R.posBy).forEach(([n, a]) => { a.sort(byT); R.grid[n] = a[0].p; D(+n); });
+  b.intervals.forEach(p => (R.intBy[p.n] ||= []).push({ t:p.t, gap:p.gap, int:p.int }));
+  Object.values(R.intBy).forEach(a => a.sort(byT));
+  R.stints = b.stints;
+  R.pitBy = {}; b.pits.forEach(p => (R.pitBy[p.n] ||= []).push({ t:p.t, dur:p.dur }));
+  R.status = [];
+  b.control.slice().sort(byT).forEach(m => {
+    const msg = norm(m.message), flag = norm(m.flag), scope = norm(m.scope);
+    let st = null;
+    if (/VIRTUAL SAFETY CAR DEPLOYED|VSC DEPLOYED/.test(msg)) st = 'VSC';
+    else if (/SAFETY CAR DEPLOYED/.test(msg)) st = 'SC';
+    else if (/SAFETY CAR IN THIS LAP/.test(msg)) st = 'SCIN';
+    else if (/VIRTUAL SAFETY CAR ENDING|VSC ENDING/.test(msg)) st = 'VSCEND';
+    else if (flag === 'RED') st = 'RED';
+    else if (flag === 'CHEQUERED') st = 'CHEQ';
+    else if ((flag === 'GREEN' || flag === 'CLEAR') && (scope === 'TRACK' || /TRACK CLEAR|GREEN LIGHT/.test(msg))) st = 'GREEN';
+    if (st && !(R.status.length && R.status[R.status.length - 1].st === st)) R.status.push({ t:m.t, st });
+  });
+  const ev = []; let prev = 'GREEN';
+  R.status.forEach(s => {
+    if (s.st === 'SC' || s.st === 'VSC' || s.st === 'RED') ev.push({ t:s.t, type:s.st });
+    else if (s.st === 'GREEN' && prev !== 'GREEN') ev.push({ t:s.t, type:'GREEN' });
+    else if (s.st === 'CHEQ' && prev !== 'CHEQ') ev.push({ t:s.t, type:'CHEQ' });
+    prev = s.st;
+  });
+  const allLaps = []; for (const n in R.lapsBy) R.lapsBy[n].forEach(l => { if (l.dur && l.end) allLaps.push({ drv:+n, lap:l.n, dur:l.dur, end:l.end }); });
+  allLaps.sort((a, b) => a.end - b.end);
+  let best = Infinity;
+  allLaps.forEach(l => {
+    if (l.dur >= best) return;
+    const improved = best < Infinity; best = l.dur;
+    if (improved && (R.isRace ? l.lap >= 5 : l.end - R.start > 4 * 60000)) ev.push({ t:l.end, type:'FL', drv:l.drv, time:l.dur });
+  });
+  if (R.isRace){
+    const all = []; for (const n in R.posBy) R.posBy[n].forEach(e => all.push({ n:+n, t:e.t, p:e.p }));
+    all.sort(byT);
+    const cur = {}, who = {};
+    all.forEach(e => {
+      const old = cur[e.n];
+      if (old != null && e.p === old - 1 && e.p <= 10 && e.t > R.start + 90000){
+        const passed = who[e.p], st = trackStatus(e.t);
+        const pitted = n => (R.pitBy[n] || []).some(p => e.t - p.t < 75000 && e.t - p.t > -10000);
+        if (passed != null && passed !== e.n && st === 'GREEN' && !pitted(passed) && !pitted(e.n)) ev.push({ t:e.t, type:'OVT', a:e.n, b:passed, p:e.p });
+      }
+      cur[e.n] = e.p; who[e.p] = e.n;
+    });
+  }
+  R.events = ev.sort(byT);
+  R.t = R.t0; A.queue = []; A.cur = null; R.ready = true;
+  syncScrub();
+}
+function lapOf(n, t){ const a = R.lapsBy[n]; if (!a) return 0; let k = 0; for (const l of a){ if (l.t <= t) k = l.n; else break; } return k; }
+function stintAt(n, lap){ const L = Math.max(1, lap); return R.stints.find(s => s.n === n && s.from <= L && L <= s.to); }
+function inPit(n, t){ return (R.pitBy[n] || []).some(p => t >= p.t - 3000 && t <= p.t + p.dur * 1000 + 3000); }
+function retired(n, t){ const r = R.result.get(n); if (!r || !(r.dnf || r.dsq)) return false; const a = R.lapsBy[n]; const end = a && a.length ? (a[a.length - 1].end || a[a.length - 1].t) : R.start; return t > end + 60000; }
+function raceOrder(t){ const rows = []; for (const n in R.posBy){ const e = lastAt(R.posBy[n], t); rows.push({ n:+n, p:e ? e.p : R.grid[n] }); } return rows.sort((a, b) => a.p - b.p); }
+function qualiOrder(t){
+  const rows = [];
+  for (const n in R.lapsBy){ let b = null; R.lapsBy[n].forEach(l => { if (l.end && l.end <= t && l.dur && (!b || l.dur < b)) b = l.dur; }); rows.push({ n:+n, best:b }); }
+  return rows.sort((a, b) => (a.best ?? 1e9) - (b.best ?? 1e9));
+}
+function trackStatus(t){ const s = lastAt(R.status, t); return s ? s.st : 'GREEN'; }
+function replayTag(){ return (DATA.isTest && EDITION === 'commercial' ? 'TEST ' : 'REPLAY ') + R.speed + 'X'; }
+function replayFrame(t){
+  const st = trackStatus(t);
+  if (!R.isRace){
+    const order = qualiOrder(t), top = order[0]?.best;
+    return { kind:'timed', title:`${norm(R.sess.name)} ${mmss(t - R.start)}`, tag:replayTag(), status:st,
+      rows:order.map((row, i) => { const d = R.D(row.n), s = stintAt(row.n, lapOf(row.n, t));
+        return { acr:d.acr, col:d.col, gap:row.best == null ? '' : i === 0 ? fmtLap(row.best) : '+' + (row.best - top).toFixed(3), gapCol:i === 0 ? C.purple : C.white,
+          tyre:s ? tyreOf(s.compound) : null, state:inPit(row.n, t) ? 'pit' : 'ok' }; }) };
+  }
+  const order = raceOrder(t), lead = order[0], preStart = t < R.start;
+  const lap = lead ? Math.min(R.total, lapOf(lead.n, t)) : 0;
+  const rows = order.map((row, i) => {
+    const d = R.D(row.n), out = retired(row.n, t), e = lastAt(R.intBy[row.n], t), s = stintAt(row.n, lapOf(row.n, t));
+    let gap = '', gapCol = C.white;
+    if (!preStart){ if (i === 0){ gap = 'LEAD'; gapCol = C.dim; } else if (e){ const v = GAPMODE === 'int' ? e.int : e.gap; gap = fmtGap(v); if (GAPMODE === 'int' && typeof e.int === 'number' && e.int < 1) gapCol = C.green; } }
+    return { acr:d.acr, col:d.col, gap, gapCol, tyre:s ? tyreOf(s.compound) : null, delta:R.grid[row.n] != null ? R.grid[row.n] - (i + 1) : null,
+      state:out ? 'out' : inPit(row.n, t) ? 'pit' : 'ok' };
+  });
+  const battles = [];
+  for (let i = 1; i < Math.min(order.length, 10); i++){ const e = lastAt(R.intBy[order[i].n], t); if (e && typeof e.int === 'number' && e.int < 1 && !inPit(order[i].n, t)) battles.push({ pos:i, a:R.D(order[i - 1].n), b:R.D(order[i].n), gap:e.int }); }
+  return { kind:'race', title:preStart ? 'GRID' : `LAP ${lap}/${R.total}`, tag:replayTag(), circuit:R.sess.circuit, rows, status:st, preStart, battles };
+}
+function replayAlert(e){
+  if (e.type === 'OVT') return { type:'OVT', a:R.D(e.a), b:R.D(e.b), p:e.p };
+  if (e.type === 'FL') return { type:'FL', drv:R.D(e.drv), time:fmtLap(e.time) };
+  if (e.type === 'CHEQ'){ const o = R.isRace ? raceOrder(e.t) : qualiOrder(e.t); return { type:'CHEQ', winner:o[0] ? R.D(o[0].n) : null, label:R.isRace ? 'WINS' : 'P1' }; }
+  return { type:e.type };
+}
+
+/* =====================================================================
+   LIVE SOURCE: F1 live timing feed via the Android app (personal edition)
+   The Android app connects to F1's feed and calls LiveFeed.onMessage(topic, data, ts, initial).
+   Feed messages are partial updates; they are deep-merged into L.state.
+   ===================================================================== */
+const L = { state:{}, connected:false, phase:'off', lastMsg:0, prevLines:null, prevTrack:null, rcSeen:-1, pitSeen:{}, cars:{}, outline:[], outlineKeys:new Set(),
+  msg:null, msgUntil:0, account:{ signedIn:false }, authOk:null };
+function merge(t, p){
+  if (p === null || typeof p !== 'object') return p;
+  if (Array.isArray(p)) return p.map(x => (x && typeof x === 'object') ? merge(Array.isArray(x) ? [] : {}, x) : x);
+  if (Array.isArray(t)){ const out = t.slice(); for (const k in p){ if (k === '_kf') continue; const i = +k; if (Number.isInteger(i)) out[i] = merge(out[i], p[k]); } return out; }
+  const out = (t && typeof t === 'object') ? t : {};
+  for (const k in p){ if (k === '_kf') continue; out[k] = merge(out[k], p[k]); }
+  return out;
+}
+const asList = v => Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object') ? Object.keys(v).filter(k => /^\d+$/.test(k)).sort((a, b) => a - b).map(k => v[k]) : [];
+const TRACK = { '1':'GREEN', '2':'YELLOW', '4':'SC', '5':'RED', '6':'VSC', '7':'VSCEND' };
+function liveDriver(n){
+  const d = (L.state.DriverList || {})[n] || {};
+  return { acr:norm(d.Tla || n), col:hexRgb(d.TeamColour), team:d.TeamName || '' };
+}
+function liveLines(){ const td = (L.state.TimingData || {}).Lines || {}; return Object.keys(td).filter(k => /^\d+$/.test(k)).map(n => ({ n, ...td[n] })); }
+function parseLapTime(v){ if (!v) return null; const m = String(v).match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? (+(m[1] || 0)) * 60 + +m[2] : null; }
+function liveTrackStatus(){
+  const rc = asList((L.state.RaceControlMessages || {}).Messages);
+  const lastFlag = rc.slice().reverse().find(m => norm(m.Flag) === 'CHEQUERED' || (norm(m.Scope) === 'TRACK' && /GREEN|CLEAR|RED/.test(norm(m.Flag))));
+  if (lastFlag && norm(lastFlag.Flag) === 'CHEQUERED') return 'CHEQ';
+  return TRACK[String((L.state.TrackStatus || {}).Status || '1')] || 'GREEN';
+}
+function liveIsRace(){ const i = L.state.SessionInfo || {}; return norm(i.Type) === 'RACE'; }
+function sessionActive(){
+  const s = norm((L.state.SessionStatus || {}).Status);
+  if (!L.state.SessionInfo) return false;
+  if (/STARTED|ABORTED|INACTIVE/.test(s) && Date.now() - L.lastMsg < 120000) return true;   // INACTIVE = before the start or red-flag pause
+  if (/FINISHED/.test(s) && Date.now() - L.lastMsg < 30 * 60000) return true;              // keep the final order up for a while
+  return false;
+}
+window.LiveFeed = {
+  onMessage(topic, data, tsStr, initial){
+    try {
+      L.lastMsg = Date.now();
+      const name = String(topic).replace(/\.z$/, '');
+      if (name === 'Position'){ onPosition(data); return; }
+      const before = name === 'TimingData' ? snapshotLines() : null;
+      L.state[name] = merge(L.state[name], data);
+      if (name === 'TrackStatus') onTrackStatus(initial);
+      else if (name === 'RaceControlMessages') onRaceControl(initial);
+      else if (name === 'TimingData') onTiming(before, data, initial);
+      else if (name === 'PitLaneTimeCollection') onPitLane(initial);
+      else if (name === 'SessionInfo' && initial === false){ L.outline = []; L.outlineKeys.clear(); }
+    } catch(e){ console.error('live message', topic, e); }
+  },
+  onStatus(status, detail){
+    L.phase = status;
+    if (status === 'auth-failed') L.authOk = false;
+    if (status === 'connected' && L.account.signedIn && L.authOk == null) L.authOk = true;
+    liveStatusText = { connecting:'Connecting to live timing…', connected:'Connected to live timing', reconnecting:'Reconnecting to live timing…',
+      'auth-failed':'Live timing connected. F1 TV sign-in was not accepted, so map, pit times and standings are off.', error:'Live timing unavailable: ' + (detail || 'connection failed'), off:'' }[status] || status;
+    setStatus(); renderAccount();
+  },
+  onAccount(json){ try { L.account = JSON.parse(json); } catch(e){ L.account = { signedIn:false }; } L.authOk = null; renderAccount(); }
+};
+function snapshotLines(){ const m = {}; liveLines().forEach(l => { m[l.n] = { line:+l.Line || +l.Position || 99, pit:!!(l.InPit || l.PitOut) }; }); return m; }
+function onTrackStatus(initial){
+  const st = TRACK[String((L.state.TrackStatus || {}).Status)] || 'GREEN', prev = L.prevTrack; L.prevTrack = st;
+  if (initial || prev == null || prev === st) return;
+  if (st === 'SC' || st === 'VSC' || st === 'RED') pushAlert({ type:st });
+  else if (st === 'GREEN' && /SC|VSC|RED|VSCEND/.test(prev) && liveIsRace()) pushAlert({ type:'GREEN' });
+}
+function onRaceControl(initial){
+  const msgs = asList((L.state.RaceControlMessages || {}).Messages);
+  if (initial || L.rcSeen < 0){ L.rcSeen = msgs.length; return; }
+  msgs.slice(L.rcSeen).forEach(m => {
+    if (norm(m.Flag) === 'CHEQUERED'){
+      const lead = liveLines().sort((a, b) => (+a.Line || 99) - (+b.Line || 99))[0];
+      pushAlert({ type:'CHEQ', winner:lead ? liveDriver(lead.n) : null, label:liveIsRace() ? 'WINS' : 'P1' });
+    }
+    if (m.Message) showMsg('RACE CONTROL: ' + m.Message, /BLUE|TRACK LIMITS|DELETED/.test(norm(m.Message)) ? C.dim : C.amber, 12000);
+  });
+  L.rcSeen = msgs.length;
+}
+function onTiming(before, patch, initial){
+  if (initial || !before) return;
+  const lines = (patch && patch.Lines) || {};
+  // fastest lap
+  for (const n in lines){
+    const ll = lines[n] && lines[n].LastLapTime;
+    if (ll && ll.OverallFastest === true){
+      const full = ((L.state.TimingData.Lines || {})[n] || {}).LastLapTime || {};
+      const lapNo = ((L.state.LapCount || {}).CurrentLap) || 0;
+      if (!liveIsRace() || lapNo >= 3) pushAlert({ type:'FL', drv:liveDriver(n), time:full.Value || ll.Value || '' });
+    }
+  }
+  // overtakes: a one-place gain inside the top 10, green flag, neither car in the pits
+  if (!liveIsRace() || liveTrackStatus() !== 'GREEN' || ((L.state.LapCount || {}).CurrentLap || 0) < 2) return;
+  const after = snapshotLines(), who = {};
+  for (const n in before) who[before[n].line] = n;
+  for (const n in lines){
+    if (!lines[n] || lines[n].Line == null) continue;
+    const old = before[n], now = after[n];
+    if (!old || !now || now.line !== old.line - 1 || now.line > 10) continue;
+    const passed = who[now.line];
+    if (!passed || passed === n || old.pit || now.pit || (after[passed] && after[passed].pit) || (before[passed] && before[passed].pit)) continue;
+    pushAlert({ type:'OVT', a:liveDriver(n), b:liveDriver(passed), p:now.line });
+  }
+}
+function onPitLane(initial){
+  const pt = ((L.state.PitLaneTimeCollection || {}).PitTimes) || {};
+  for (const n in pt){
+    const p = pt[n]; if (!p || !p.Duration) continue;
+    const key = n + ':' + p.Lap + ':' + p.Duration;
+    if (L.pitSeen[key]) continue; L.pitSeen[key] = 1;
+    if (!initial) showMsg(`PIT LANE ${liveDriver(n).acr} ${p.Duration}S`, C.amber, 9000);
+  }
+}
+function onPosition(data){
+  const list = (data && data.Position) || [];
+  const last = list[list.length - 1]; if (!last || !last.Entries) return;
+  L.cars = last.Entries;
+  for (const s of list) for (const n in (s.Entries || {})){
+    const e = s.Entries[n]; if (!e || (!e.X && !e.Y) || e.Status === 'OffTrack') continue;
+    if (L.outline.length > 6000) break;
+    const k = Math.round(e.X / 25) + ':' + Math.round(e.Y / 25);
+    if (!L.outlineKeys.has(k)){ L.outlineKeys.add(k); L.outline.push([e.X, e.Y]); }
+  }
+}
+function showMsg(t, col, ms){ L.msg = { text:norm(t), col }; L.msgUntil = Date.now() + ms; }
+function liveClock(){
+  const c = L.state.ExtrapolatedClock; if (!c || !c.Remaining) return '';
+  const [h, m, s] = String(c.Remaining).split(':').map(Number); let rem = ((h || 0) * 3600 + (m || 0) * 60 + (s || 0)) * 1000;
+  if (c.Extrapolating && c.Utc) rem -= Date.now() - ts(c.Utc);
+  return mmss(rem);
+}
+function liveTimingFrame(){
+  const st = liveTrackStatus(), info = L.state.SessionInfo || {}, race = liveIsRace();
+  const app = (L.state.TimingAppData || {}).Lines || {};
+  const lines = liveLines().sort((a, b) => (+a.Line || +a.Position || 99) - (+b.Line || +b.Position || 99));
+  const msg = Date.now() < L.msgUntil ? L.msg : null;
+  const tag = blinkOn(1200, .6) ? 'LIVE' : '';
+  const part = (L.state.TimingData || {}).SessionPart;
+  if (!race){
+    const rows = lines.map((l, i) => {
+      const d = liveDriver(l.n), stints = asList((app[l.n] || {}).Stints), lastSt = stints[stints.length - 1];
+      let best = l.BestLapTime && l.BestLapTime.Value, gap = '';
+      if (part && Array.isArray(l.BestLapTimes) || (part && l.BestLapTimes)) { const bl = asList(l.BestLapTimes); best = (bl[part - 1] || {}).Value || best; }
+      if (i === 0) gap = best || '';
+      else { const stats = asList(l.Stats); const diff = (stats[(part || 1) - 1] || {}).TimeDiffToFastest || l.TimeDiffToFastest; gap = diff ? fmtGap(diff) : (best ? fmtLapStr(best) : ''); }
+      return { pos:i + 1, acr:d.acr, col:d.col, gap, gapCol:i === 0 ? C.purple : C.white, tyre:lastSt ? tyreOf(lastSt.Compound) : null,
+        state:(l.KnockedOut || l.Retired) ? 'ko' : (l.InPit || l.PitOut) ? 'pit' : 'ok' };
+    });
+    const qn = part ? 'Q' + part : norm(info.Name || 'SESSION');
+    return { kind:'timed', title:`${/QUALI|SHOOTOUT/.test(norm(info.Type + info.Name)) ? qn : norm(info.Name || 'PRACTICE')} ${liveClock()}`, tag, rows, status:st, msg };
+  }
+  const lc = L.state.LapCount || {};
+  const rows = lines.map((l, i) => {
+    const d = liveDriver(l.n), a = app[l.n] || {}, stints = asList(a.Stints), lastSt = stints[stints.length - 1];
+    const ia = l.IntervalToPositionAhead || {};
+    let gap = '', gapCol = C.white;
+    if (i === 0) { gap = 'LEAD'; gapCol = C.dim; }
+    else { gap = fmtGap(GAPMODE === 'int' ? ia.Value : l.GapToLeader); const v = parseFloat(String(ia.Value || '').replace('+', '')); if (GAPMODE === 'int' && (ia.Catching || (isFinite(v) && v < 1))) gapCol = C.green; }
+    const grid = parseInt(a.GridPos, 10);
+    return { pos:i + 1, acr:d.acr, col:d.col, gap, gapCol, tyre:lastSt ? tyreOf(lastSt.Compound) : null, delta:grid > 0 ? grid - (i + 1) : null,
+      state:(l.Retired || l.Stopped) ? 'out' : (l.InPit || l.PitOut) ? 'pit' : 'ok' };
+  });
+  const battles = [];
+  for (let i = 1; i < Math.min(lines.length, 10); i++){
+    const v = parseFloat(String((lines[i].IntervalToPositionAhead || {}).Value || '').replace('+', ''));
+    if (isFinite(v) && v < 1 && !lines[i].InPit) battles.push({ pos:i, a:liveDriver(lines[i - 1].n), b:liveDriver(lines[i].n), gap:v });
+  }
+  const preStart = !lc.CurrentLap;
+  return { kind:'race', title:preStart ? 'GRID' : `LAP ${lc.CurrentLap}/${lc.TotalLaps || '?'}`, tag, circuit:(info.Meeting && info.Meeting.Circuit && info.Meeting.Circuit.ShortName) || '',
+    rows, status:st, msg, battles, preStart };
+}
+const fmtLapStr = s => String(s || '');
+function liveMapFrame(){
+  if (!Object.keys(L.cars).length) return null;
+  const order = {}; liveLines().forEach(l => { order[l.n] = +l.Line || +l.Position || 99; });
+  const cars = Object.entries(L.cars).filter(([n, e]) => e && (e.X || e.Y) && e.Status !== 'OffTrack').map(([n, e]) => ({ ...liveDriver(n), x:e.X, y:e.Y, pos:order[n] }));
+  const lc = L.state.LapCount || {};
+  return { kind:'map', title:liveIsRace() && lc.CurrentLap ? `LAP ${lc.CurrentLap}/${lc.TotalLaps || '?'}` : norm((L.state.SessionInfo || {}).Name || 'LIVE'),
+    tag:blinkOn(1200, .6) ? 'LIVE' : '', outline:L.outline, cars, status:liveTrackStatus(), msg:Date.now() < L.msgUntil ? L.msg : null };
+}
+function liveStandingsFrame(){
+  const cp = L.state.ChampionshipPrediction; if (!cp || !cp.Drivers) return null;
+  const rows = Object.entries(cp.Drivers).map(([n, d]) => ({ n, d })).filter(x => x.d && x.d.PredictedPosition)
+    .sort((a, b) => a.d.PredictedPosition - b.d.PredictedPosition)
+    .map(({ n, d }) => ({ pos:d.PredictedPosition, ...liveDriver(n), pts:Math.round(d.PredictedPoints ?? d.CurrentPoints ?? 0), delta:(d.CurrentPosition && d.PredictedPosition) ? d.CurrentPosition - d.PredictedPosition : 0 }));
+  return { kind:'standings', title:'LIVE CHAMPIONSHIP', tag:'IF IT ENDS NOW', tagCol:C.amber, rows, foot:'^ PLACES GAINED  ~ PLACES LOST' };
+}
+const F1Live = {
+  available:() => EDITION === 'personal' && !!(BRIDGE && typeof BRIDGE.liveConnect === 'function'),
+  connect(){ try { BRIDGE.liveConnect(); } catch(e){ fail(e); } },
+  disconnect(){ try { BRIDGE.liveDisconnect(); } catch(e){} },
+  hasMap:() => Object.keys(L.cars).length > 0,
+  hasStandings:() => !!(L.state.ChampionshipPrediction && L.state.ChampionshipPrediction.Drivers),
+  active:sessionActive,
+  frame(v){ return v === 'track' ? liveMapFrame() : v === 'standings' ? liveStandingsFrame() : liveTimingFrame(); }
+};
+// Commercial edition: a licensed provider may supply its own live source with the same shape as F1Live.
+const LIVE = F1Live.available() ? F1Live : (DATA.live || null);
+
+/* ---------- F1 TV account card (personal edition, Android app) ---------- */
+function renderAccount(){
+  const can = LIVE === F1Live && BRIDGE && typeof BRIDGE.f1tvSignIn === 'function';
+  $('acct').hidden = !can; if (!can) return;
+  const a = L.account || {};
+  if (a.signedIn){
+    const days = a.exp ? Math.max(0, Math.round((a.exp - Date.now()) / 864e5)) : null;
+    const bad = L.authOk === false;
+    $('acctTitle').innerHTML = 'F1 TV <span class="pill ' + (bad ? 'no">Not accepted' : 'ok">Signed in') + '</span>';
+    $('acctText').textContent = bad ? 'F1 did not accept this sign-in. Check your F1 TV subscription, then sign in again.'
+      : (days != null ? `Live track map, pit lane times and live standings are on. Sign-in lasts ${days} more day${days === 1 ? '' : 's'}.` : 'Live track map, pit lane times and live standings are on.');
+    $('btnSignIn').hidden = !bad && !(days != null && days < 1); $('btnSignIn').textContent = 'Sign in again'; $('btnSignOut').hidden = false;
+  } else {
+    $('acctTitle').innerHTML = 'F1 TV <span class="pill no">Not signed in</span>';
+    $('acctText').textContent = 'Live timing works without it. Sign in with your F1 TV subscription to add the live track map, pit lane times and live standings.';
+    $('btnSignIn').hidden = false; $('btnSignIn').textContent = 'Sign in with F1 TV'; $('btnSignOut').hidden = true;
+  }
+  updateViewButtons();
+}
+$('btnSignIn').onclick = () => { try { BRIDGE.f1tvSignIn(); } catch(e){ fail(e); } };
+$('btnSignOut').onclick = () => { try { BRIDGE.f1tvSignOut(); } catch(e){} };
+
+/* =====================================================================
+   BETWEEN-RACE CAROUSEL
+   ===================================================================== */
+const IDLE = { list:[['countdown','Countdown'],['next','Next track'],['drivers','Drivers'],['teams','Teams'],['last','Last race']], i:0, since:Date.now(), d:{}, loading:{} };
+function ensure(k, fn){ if (!IDLE.loading[k]) IDLE.loading[k] = fn().then(v => (IDLE.d[k] = v ?? null, v)).catch(e => { delete IDLE.loading[k]; throw e; }); return IDLE.loading[k]; }
+async function startIdle(force){
+  if (force){ IDLE.d = {}; IDLE.loading = {}; }
+  renderDots();
+  try {
+    await ensure('base', loadBase);
+    ensure('next', loadNextTrack).catch(fail);
+    ensure('last', loadLast).catch(fail);
+    ensure('standings', loadStandings).catch(fail);
+  } catch(e){ fail(e); }
+}
+const byStart = (a, b) => a.start - b.start;
+async function loadBase(){
+  const y = new Date().getFullYear(), now = Date.now();
+  let ss = (await DATA.sessions(y)).slice().sort(byStart);
+  let next = ss.find(s => s.start > now);
+  if (!next){ const n2 = (await DATA.sessions(y + 1)).slice().sort(byStart); next = n2.find(s => s.start > now); }
+  const nextMeetings = next ? await DATA.meetings(next.year) : [];
+  const nm = next ? nextMeetings.find(m => m.key === next.meetingKey) : null;
+  let year = y, raceSs = ss.filter(s => s.type === 'Race' && s.start < now);
+  if (!raceSs.length){ year = y - 1; ss = (await DATA.sessions(year)).slice().sort(byStart); raceSs = ss.filter(s => s.type === 'Race'); }
+  const ym = await DATA.meetings(year);
+  const live = ss.concat(next ? [next] : []).find(s => now >= s.start - 20 * 60000 && now <= s.end + 30 * 60000) || null;
+  return { next, nextMeeting:nm, nextYearMeetings:nextMeetings, raceSs, year, yearMeetings:ym, liveNow:live };
+}
+async function loadNextTrack(){
+  const b = await ensure('base', loadBase), nx = b.next;
+  if (!nx) return { none:true };
+  const prev = (await DATA.sessions(nx.year - 1)).find(s => s.circuitKey === nx.circuitKey && s.name === 'Race');
+  const out = { name:b.nextMeeting?.name || nx.country, circuit:nx.circuit, country:nx.country };
+  if (!prev) return { ...out, newTrack:true };
+  const [res, drv, laps] = await Promise.all([DATA.results(prev.key), DATA.drivers(prev.key), DATA.laps(prev.key)]);
+  const info = n => { const d = drv.find(x => x.n === n); return d ? { acr:norm(d.acr), col:hexRgb(d.colour) } : { acr:String(n), col:C.white }; };
+  const win = res.find(r => r.pos === 1);
+  let fl = null; laps.forEach(l => { if (l.dur && isFinite(l.start) && (!fl || l.dur < fl.dur)) fl = l; });
+  out.laps = Math.max(0, ...laps.map(l => l.lap || 0));
+  out.year = nx.year - 1;
+  if (win){ const i = info(win.n); out.winner = i.acr; out.winCol = i.col; }
+  if (fl){ out.fl = fmtLap(fl.dur); out.flBy = info(fl.n).acr; out.path = await DATA.trackPath(prev.key, fl.n, fl.start, fl.start + fl.dur * 1000); }
+  return out;
+}
+async function loadLast(){
+  const b = await ensure('base', loadBase); const r = b.raceSs.filter(s => s.name === 'Race').pop();
+  if (!r) return null;
+  const [res, drv] = await Promise.all([DATA.results(r.key), DATA.drivers(r.key)]);
+  const m = b.yearMeetings.find(x => x.key === r.meetingKey);
+  return { name:m ? m.name : r.country, rows:res.slice().sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99)), drv };
+}
+const PTS_RACE = [25,18,15,12,10,8,6,4,2,1], PTS_SPRINT = [8,7,6,5,4,3,2,1];
+async function loadStandings(){
+  const b = await ensure('base', loadBase);
+  const races = b.raceSs.filter(s => s.start < Date.now());
+  const info = new Map(), pts = new Map(), team = new Map(); let rounds = 0;
+  const add = list => list.forEach(d => { if (!info.has(d.n)) info.set(d.n, { acr:norm(d.acr), col:hexRgb(d.colour), team:d.team }); });
+  if (races.length) add(await DATA.drivers(races[races.length - 1].key));
+  for (const s of races){
+    const res = await DATA.results(s.key);
+    if (res.length && s.name === 'Race') rounds++;
+    if (res.some(r => !info.has(r.n))) add(await DATA.drivers(s.key));
+    const table = s.name === 'Sprint' ? PTS_SPRINT : PTS_RACE;
+    res.forEach(r => {
+      const p = (!r.dsq && r.pos) ? (table[r.pos - 1] || 0) : 0;
+      pts.set(r.n, (pts.get(r.n) || 0) + p);
+      const i = info.get(r.n); if (!i || !i.team) return;
+      const t = team.get(i.team) || { name:i.team, col:i.col, pts:0 }; t.pts += p; team.set(i.team, t);
+    });
+  }
+  const drivers = [...pts.entries()].map(([n, p]) => ({ n, p, ...(info.get(n) || { acr:String(n), col:C.white }) })).sort((a, b) => b.p - a.p);
+  const teams = [...team.values()].sort((a, b) => b.pts - a.pts);
+  return { drivers, teams, rounds, year:b.year };
+}
+function drawIdle(){
+  const [k] = IDLE.list[IDLE.i];
+  ({ countdown:drawCountdown, next:drawNext, drivers:drawDrivers, teams:drawTeams, last:drawLast })[k]();
+}
+function drawCountdown(){
+  const b = IDLE.d.base;
+  if (!b) return loadingBar('LOADING', null);
+  clear();
+  if (!b.next){ header('SEASON OVER', ''); textC('SEE YOU', 80, 24, C.white, 3); textC('NEXT SEASON', 80, 46, C.red, 2); return; }
+  const nx = b.next, left = nx.start - Date.now();
+  header('NEXT SESSION', new Date(nx.start).toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }).toUpperCase(), C.dim);
+  const nm = shortGP(b.nextMeeting?.name || nx.country);
+  textC(nm, 80, 12, C.white, tw(nm, 2) <= 156 ? 2 : 1);
+  textC(fit(`${norm(nx.name)} - ${norm(nx.circuit)}`, 156), 80, 27, C.red);
+  const s = Math.max(0, Math.floor(left / 1000)), dd = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+  const colon = blinkOn(1000, .6) ? ':' : ' ';
+  const big = dd ? `${dd}D ${String(hh).padStart(2,'0')}${colon}${String(mm).padStart(2,'0')}` : `${String(hh).padStart(2,'0')}${colon}${String(mm).padStart(2,'0')}${colon}${String(ss).padStart(2,'0')}`;
+  textC(big, 80, 36, C.amber, tw(big, 4) <= 156 ? 4 : 3);
+  const lt = new Date(nx.start).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+  textC(`${/race|sprint$/i.test(nx.name) ? 'LIGHTS OUT' : 'STARTS'} ${lt} YOUR TIME`, 80, 60, C.dim);
+  rect(0, 70, W, 1, C.dark);
+  const nm2 = b.nextMeeting;
+  if (nm2 && !/test/i.test(nm2.name)){
+    const rnd = b.nextYearMeetings.filter(m => !/test/i.test(m.name) && m.start <= nm2.start).length;
+    if (rnd) text(`ROUND ${rnd}`, 3, 73, C.dim);
+  }
+  textR(norm(nx.country || ''), 158, 73, C.dim);
+}
+function drawNext(){
+  const d = IDLE.d.next;
+  if (d === undefined) return loadingBar('NEXT TRACK', null);
+  clear();
+  if (!d || d.none){ header('NEXT TRACK', ''); textC('TBC', 80, 30, C.white, 3); return; }
+  header('NEXT TRACK', fit(norm(d.country), 60), C.dim);
+  if (d.path && d.path.length > 10){
+    const xs = d.path.map(p => p[0]), ys = d.path.map(p => p[1]);
+    const mnx = Math.min(...xs), mxx = Math.max(...xs), mny = Math.min(...ys), mxy = Math.max(...ys);
+    const bw = 74, bh = 64, s = Math.min(bw / ((mxx - mnx) || 1), bh / ((mxy - mny) || 1));
+    const ox = 3 + (bw - (mxx - mnx) * s) / 2, oy = 11 + (bh - (mxy - mny) * s) / 2;
+    const P = d.path.map(([x, y]) => [ox + (x - mnx) * s, oy + (mxy - y) * s]);
+    for (let i = 1; i < P.length; i++) line(P[i-1][0], P[i-1][1], P[i][0], P[i][1], [210,210,210]);
+    line(P[P.length - 1][0], P[P.length - 1][1], P[0][0], P[0][1], [210,210,210]);
+    const k = Math.floor(Date.now() / 60) % P.length; rect(Math.round(P[k][0]) - 1, Math.round(P[k][1]) - 1, 3, 3, C.red);
+    rect(Math.round(P[0][0]), Math.round(P[0][1]) - 2, 1, 5, C.white);
+  } else { textC(d.newTrack ? 'NEW' : 'NO MAP', 40, 34, C.dim, 2); if (d.newTrack) textC('TRACK', 40, 50, C.dim, 2); }
+  const x = 84; let y = 11;
+  const words = shortGP(d.name).split(' '); let l1 = '', l2 = '';
+  words.forEach(w => { if (!l2 && tw((l1 + ' ' + w).trim(), 2) <= 74) l1 = (l1 + ' ' + w).trim(); else l2 = (l2 + ' ' + w).trim(); });
+  text(l1, x, y, C.white, 2); y += 12;
+  if (l2){ const big = tw(l2, 2) <= 74; text(fit(l2, big ? 999 : 74), x, y, C.white, big ? 2 : 1); y += big ? 12 : 7; }
+  text(fit(norm(d.circuit), 74), x, y, C.red); y += 9;
+  if (d.laps){ text('LAPS', x, y, C.dim); textR(String(d.laps), 158, y, C.white); y += 7; }
+  if (d.winner){ text(`${d.year} WIN`, x, y, C.dim); textR(d.winner, 158, y, d.winCol); y += 7; }
+  if (d.fl){ text('FASTEST', x, y, C.dim); textR(d.flBy, 158, y, C.white); y += 7; textR(d.fl, 158, y, C.purple); }
+}
+function drawDrivers(){
+  const d = IDLE.d.standings;
+  if (!d) return loadingBar('STANDINGS', null);
+  drawStandings({ title:`DRIVERS ${d.year}`, tag:`AFTER ${d.rounds} ROUNDS`, rows:d.drivers.map((r, i) => ({ pos:i + 1, acr:r.acr, col:r.col, pts:r.p, sub:i ? '-' + (d.drivers[0].p - r.p) : '' })), foot:'RACE AND SPRINT POINTS' });
+}
+function drawTeams(){
+  const d = IDLE.d.standings;
+  if (!d) return loadingBar('STANDINGS', null);
+  clear(); header(`TEAMS ${d.year}`, `AFTER ${d.rounds} ROUNDS`, C.dim);
+  const max = d.teams[0]?.pts || 1;
+  d.teams.slice(0, 11).forEach((t, i) => {
+    const y = 9 + i * 6;
+    textR(String(i + 1), 8, y, i < 3 ? C.white : C.dim);
+    rect(11, y, 3, 5, t.col);
+    text(fit(norm(t.name).replace(/ F1 TEAM| RACING| SCUDERIA|ORACLE |VISA CASH APP |MONEYGRAM |STAKE F1 TEAM |BWT |MOTO /g, ' ').replace(/\s+/g, ' ').trim(), 70), 17, y, C.white);
+    rect(88, y + 1, Math.max(1, Math.round(50 * t.pts / max)), 3, mix(t.col, [0,0,0], .45));
+    textR(String(t.pts), 158, y, i === 0 ? C.amber : C.white);
+  });
+}
+function drawLast(){
+  const d = IDLE.d.last;
+  if (d === undefined) return loadingBar('LAST RACE', null);
+  clear();
+  if (!d){ header('LAST RACE', ''); textC('NO RESULT', 80, 32, C.dim, 2); return; }
+  header('LAST RACE', fit(shortGP(d.name), 90), C.dim);
+  const info = n => { const x = d.drv.find(v => v.n === n); return x ? { acr:norm(x.acr), col:hexRgb(x.colour) } : { acr:String(n), col:C.white }; };
+  d.rows.slice(0, 20).forEach((r, i) => {
+    const col = i < 10 ? 0 : 80, y = 9 + (i % 10) * 6, x = info(r.n);
+    textR(String(r.pos ?? '-'), col + 7, y, i < 3 ? C.white : C.dim); rect(col + 9, y, 2, 5, x.col);
+    text(x.acr, col + 13, y, C.white);
+    const g = r.dnf ? 'DNF' : r.dns ? 'DNS' : r.dsq ? 'DSQ' : i === 0 ? 'WIN' : fmtGap(r.gap);
+    textR(g, col + 52, y, i === 0 ? C.amber : (r.dnf || r.dns || r.dsq) ? C.red : C.white);
+  });
+  rect(79, 9, 1, 59, C.dark);
+}
+function drawWaiting(){
+  // live mode with no session running: show the next-session countdown with a LIVE header
+  drawCountdown();
+  rect(0, 0, W, 8, C.black); rect(0, 0, 2, 7, C.red);
+  text('LIVE - WAITING FOR SESSION', 4, 1, C.white);
+  const conn = L.phase === 'connected' || L.phase === 'auth-failed';
+  textR(conn ? 'ON AIR' : '...', 158, 1, conn ? C.green : C.dim);
+  rect(0, 7, W, 1, C.dark);
+}
+function renderDots(){
+  $('idleDots').innerHTML = IDLE.list.map(([k, t], i) => `<button data-i="${i}" aria-current="${i === IDLE.i}">${t}</button>`).join('');
+  $('idleDots').querySelectorAll('button').forEach(b => b.onclick = () => { IDLE.i = +b.dataset.i; IDLE.since = Date.now(); renderDots(); });
+}
+
+/* =====================================================================
+   REPLAY UI
+   ===================================================================== */
+const S = { meetings:[], sessions:[], inited:false };
+async function initReplayPickers(){
+  if (S.inited) return; S.inited = true;
+  const now = new Date().getFullYear();
+  $('selYear').innerHTML = Array.from({ length:now - 2022 }, (_, i) => `<option>${now - i}</option>`).join('');
+  $('selYear').onchange = () => pickYear(+$('selYear').value).catch(fail);
+  $('selMeeting').onchange = () => pickMeeting(+$('selMeeting').value).catch(fail);
+  $('selSession').onchange = () => loadReplay(+$('selSession').value).catch(fail);
+  await pickYear(now);
+}
+async function pickYear(y){
+  $('selYear').value = y;
+  const ms = (await DATA.meetings(y)).slice().sort(byStart).filter(m => m.start < Date.now());
+  if (!ms.length && y > 2023) return pickYear(y - 1);
+  S.meetings = ms; let r = 0; ms.forEach(m => m._r = /test/i.test(m.name) ? null : ++r);
+  $('selMeeting').innerHTML = ms.slice().reverse().map(m => `<option value="${m.key}">${m._r ? 'R' + m._r + ' · ' : ''}${esc(m.name)}</option>`).join('');
+  if (ms.length) await pickMeeting(ms[ms.length - 1].key);
+}
+async function pickMeeting(k){
+  $('selMeeting').value = k;
+  const ss = (await DATA.meetingSessions(k)).slice().sort(byStart).filter(s => s.end < Date.now());
+  S.sessions = ss;
+  $('selSession').innerHTML = ss.map(s => `<option value="${s.key}">${esc(s.name)}</option>`).join('') || '<option>No finished sessions</option>';
+  const race = [...ss].reverse().find(s => s.name === 'Race') || ss[ss.length - 1];
+  if (race){ $('selSession').value = race.key; await loadReplay(race.key); }
+}
+function setPlayIcon(){ $('playIcon').innerHTML = R.playing ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; $('btnPlay').setAttribute('aria-label', R.playing ? 'Pause' : 'Play'); }
+$('btnPlay').onclick = () => { if (!R.ready) return; if (R.t >= R.t1) R.t = R.t0; R.playing = !R.playing; setPlayIcon(); };
+$('scrub').oninput = () => { if (!R.ready) return; R.t = R.t0 + (R.t1 - R.t0) * $('scrub').value / 1000; A.queue = []; A.cur = null; syncScrub(true); };
+document.querySelectorAll('#speedSeg button').forEach(b => b.onclick = () => { R.speed = +b.dataset.s; document.querySelectorAll('#speedSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+document.querySelectorAll('#gapSeg button').forEach(b => b.onclick = () => { GAPMODE = b.dataset.g; document.querySelectorAll('#gapSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+$('optAlerts').onchange = () => { A.on = $('optAlerts').checked; if (!A.on){ A.queue = []; A.cur = null; } };
+$('btnNext').onclick = () => {
+  if (!R.ready) return; const e = R.events.find(x => x.t > R.t + 500);
+  if (!e){ R.t = R.t1; syncScrub(); return; }
+  R.t = e.t - 1500; A.queue = []; A.cur = null; R.playing = true; setPlayIcon(); syncScrub();
+};
+function syncScrub(fromInput){
+  if (!R.ready) return;
+  if (!fromInput) $('scrub').value = Math.round((R.t - R.t0) / (R.t1 - R.t0) * 1000);
+  const order = R.isRace ? raceOrder(R.t) : qualiOrder(R.t), lead = order[0];
+  $('scrubLap').textContent = R.isRace ? (R.t < R.start ? 'Grid' : `Lap ${Math.min(R.total, lead ? lapOf(lead.n, R.t) : 0)} of ${R.total}`) : (R.sess.name || '');
+  $('scrubClock').textContent = mmss(R.t - R.start);
+}
+
+/* =====================================================================
+   LIVE UI
+   ===================================================================== */
+let LIVEVIEW = 'auto', autoIdx = 0, autoSince = Date.now();
+document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => { LIVEVIEW = b.dataset.v; autoSince = Date.now(); document.querySelectorAll('#viewSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+function updateViewButtons(){
+  if (!LIVE) return;
+  const mapOk = LIVE.hasMap ? LIVE.hasMap() : false, stOk = LIVE.hasStandings ? LIVE.hasStandings() : false;
+  const t = document.querySelector('#viewSeg [data-v=track]'), s = document.querySelector('#viewSeg [data-v=standings]');
+  t.disabled = !mapOk; s.disabled = !stOk;
+  t.title = mapOk ? '' : 'Needs F1 TV sign-in and a running session'; s.title = stOk ? '' : 'Needs F1 TV sign-in and a running race weekend';
+  if ((LIVEVIEW === 'track' && !mapOk) || (LIVEVIEW === 'standings' && !stOk)){ LIVEVIEW = 'auto'; document.querySelectorAll('#viewSeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === 'auto')); }
+}
+function currentLiveView(){
+  if (LIVEVIEW !== 'auto') return LIVEVIEW;
+  const seq = [['timing', 25000]];
+  if (LIVE.hasMap && LIVE.hasMap()) seq.push(['track', 12000]);
+  if (LIVE.hasStandings && LIVE.hasStandings() && liveIsRace()) seq.push(['standings', 8000]);
+  autoIdx %= seq.length;
+  if (Date.now() - autoSince > seq[autoIdx][1]){ autoIdx = (autoIdx + 1) % seq.length; autoSince = Date.now(); }
+  return seq[autoIdx][0];
+}
+
+/* =====================================================================
+   MODES + MAIN LOOP
+   ===================================================================== */
+let MODE = 'idle';
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+function setMode(m, force){
+  if (m === 'live' && !LIVE) m = 'idle';
+  const prev = MODE; MODE = m;
+  document.querySelectorAll('#modeSeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.mode === m));
+  $('idlePanel').hidden = m !== 'idle'; $('replayPanel').hidden = m !== 'replay'; $('livePanel').hidden = m !== 'live';
+  $('sharedOpts').hidden = m === 'idle';
+  A.queue = []; A.cur = null;
+  if (prev === 'live' && m !== 'live' && LIVE) LIVE.disconnect();
+  if (m === 'replay') initReplayPickers().catch(fail);
+  else if (m === 'live'){ LIVE.connect(); startIdle(); renderAccount(); }
+  else startIdle(force);
+  if (m === 'replay' && force && R.key) loadReplay(R.key, true).catch(fail);
+  setStatus();
+}
+$('autoRotate').onchange = () => { IDLE.since = Date.now(); };
+
+let lastFrame = 0, lastTick = performance.now(), lastSync = 0, lastBtn = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt = now - lastTick; lastTick = now;
+  if (MODE === 'replay' && R.ready && R.playing){
+    const prevT = R.t; R.t = Math.min(R.t1, R.t + dt * R.speed);
+    R.events.forEach(e => { if (e.t > prevT && e.t <= R.t) pushAlert(replayAlert(e)); });
+    if (R.t >= R.t1){ R.playing = false; setPlayIcon(); }
+    if (now - lastSync > 250){ syncScrub(); lastSync = now; }
+  }
+  if (now - lastFrame < 70) return;   // ~14 frames a second is plenty for an LED panel
+  lastFrame = now;
+  if (!A.cur && A.queue.length){ A.cur = A.queue.shift(); A.start = now; }
+  if (A.cur && now - A.start > 3600) A.cur = null;
+  if (A.cur && MODE !== 'idle'){ drawAlert(A.cur, now - A.start); present(); return; }
+  if (MODE === 'replay'){
+    if (!R.ready) loadingBar(R.key ? 'LOADING' : 'REPLAY', R.key ? R.loadFrac : null);
+    else drawFrame(replayFrame(R.t));
+  } else if (MODE === 'live'){
+    if (now - lastBtn > 1000){ updateViewButtons(); lastBtn = now; }
+    if (LIVE.active()) drawFrame(LIVE.frame(currentLiveView()) || LIVE.frame('timing'));
+    else drawWaiting();
+  } else {
+    if ($('autoRotate').checked && Date.now() - IDLE.since > 9000){ IDLE.i = (IDLE.i + 1) % IDLE.list.length; IDLE.since = Date.now(); renderDots(); }
+    drawIdle();
+  }
+  present();
+}
+
+/* =====================================================================
+   DISPLAY MODE
+   ===================================================================== */
+let exitT;
+function setDisplay(on){
+  document.body.classList.toggle('display', on);
+  try { BRIDGE && BRIDGE.setDisplayMode(on); } catch(e){}
+  if (on){
+    try { if (!BRIDGE && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch(e){}
+    try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => (window.__wl = l)).catch(() => {}); } catch(e){}
+  } else {
+    try { document.fullscreenElement && document.exitFullscreen(); } catch(e){}
+    try { window.__wl && window.__wl.release(); } catch(e){}
+  }
+}
+window.__pwBack = () => { if (document.body.classList.contains('display')){ setDisplay(false); return true; } return false; };
+$('btnDisplay').onclick = () => setDisplay(true);
+$('btnExit').onclick = () => setDisplay(false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('display')) setDisplay(false); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('display') && !BRIDGE) setDisplay(false); });
+$('device').addEventListener('click', () => {
+  if (!document.body.classList.contains('display')) return;
+  $('btnExit').classList.add('show'); clearTimeout(exitT); exitT = setTimeout(() => $('btnExit').classList.remove('show'), 3000);
+});
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+(function boot(){
+  const liveBtn = document.querySelector('#modeSeg [data-mode=live]');
+  liveBtn.hidden = !LIVE;
+  if (EDITION === 'commercial'){
+    $('foot').textContent = DATA.isTest ? 'Test build: using the free OpenF1 service, which is not licensed for commercial use.' : `Timing data supplied by ${DATA.name}.`;
+    $('replayNote').textContent = 'Replays past sessions.';
+  } else {
+    $('foot').textContent = 'Personal-use build. Live timing from F1\'s own feed and replays from the free OpenF1 service. Unofficial, not affiliated with Formula 1.';
+    $('replayNote').textContent = 'Replays any session from 2023 onwards, about 30 minutes after it ends.';
+    $('liveNote').textContent = LIVE ? 'Live timing comes straight from F1\'s live timing feed while a session is running. Between sessions the panel counts down to the next one.' : '';
+  }
+  if (LIVE === F1Live){ try { window.LiveFeed.onAccount(BRIDGE.f1tvAccount()); } catch(e){} }
+  buildPanel();
+  setMode('idle');
+  // Start straight in live mode when a session is on now
+  if (LIVE) ensure('base', loadBase).then(b => { if (b && b.liveNow && MODE === 'idle') setMode('live'); }).catch(() => {});
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
