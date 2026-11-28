@@ -111,10 +111,23 @@ body.display .exit.show{opacity:1;pointer-events:auto}
   #modeSeg{display:flex;width:100%;flex-wrap:nowrap}
   #modeSeg button{flex:1 1 0;padding-inline:6px;letter-spacing:.04em;white-space:nowrap}
   .transport{gap:10px}
-  .transport .scrub{flex:1 1 0;min-width:0}
+  .transport .scrub{flex:1 1 calc(100% - 66px);min-width:0}
   .transport .seg{order:3}
   .transport #btnNext{order:4}
 }
+/* Narrow control column: the three mode buttons share the width and may wrap onto two lines */
+@media (min-width:900px) and (orientation:landscape){
+  .dock{overflow-x:hidden}
+  #modeSeg{display:grid;grid-template-columns:auto 1fr auto;width:100%}
+  #modeSeg button[hidden]{display:none}
+  #modeSeg button{white-space:normal;line-height:1.15;font-size:12px;padding:8px 8px;letter-spacing:.05em}
+  .dock .rowx{min-width:0}
+  .status{min-width:0;overflow-wrap:anywhere}
+}
+/* Display mode must win over every layout above: one panel, centred, as large as the screen allows */
+body.display .wrap{display:flex!important;max-width:none!important;width:100vw;height:100vh;height:100dvh;margin:0;padding:0;justify-content:center;align-items:center}
+body.display .device{grid-column:auto!important;grid-row:auto!important;justify-self:auto!important;max-width:none!important;flex:none;width:min(100vw,200vh);width:min(100vw,200dvh);margin:0}
+
 /* Bigger touch targets on touch screens */
 @media (pointer:coarse){
   .seg button,.dots button,.ghost{min-height:42px}
